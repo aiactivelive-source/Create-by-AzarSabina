@@ -30,7 +30,22 @@ jobs:
           ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' -print -quit)
           test -n "$ZIP_FILE"
           mkdir project
-          unzip -q "$ZIP_FILE" -d project
+          unzip -q "$ZIP_FILE" -d project      - name: Fix JVM Target
+        run: |
+          APP_GRADLE=$(find project -path '*/app/build.gradle.kts' -print -quit)
+          test -n "$APP_GRADLE"
+          cat >> "$APP_GRADLE" <<'EOF'
+
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
 
       - name: Build APK
         run: gradle -p project assembleDebug
