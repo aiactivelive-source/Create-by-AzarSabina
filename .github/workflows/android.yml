@@ -4,7 +4,8 @@ name: Build Create by AzarSabina APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
 
 jobs:
   build:
@@ -26,32 +27,50 @@ jobs:
           gradle-version: '8.9'
 
       - name: Extract Android Project
+        shell: bash
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' -print -quit)
-          test -n "$ZIP_FILE"
-          mkdir project
-          unzip -q "$ZIP_FILE" -d project      - name: Fix JVM Target
-        run: |
-          APP_GRADLE=$(find project -path '*/app/build.gradle.kts' -print -quit)
-          test -n "$APP_GRADLE"
-          cat >> "$APP_GRADLE" <<'EOF'
+          set -euo pipefail
 
-          android {
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          EOF
+          ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' -print -quit)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Android project ZIP not found"
+            exit 1
+          fi
+
+          mkdir -p project
+          unzip -q "$ZIP_FILE" -d project
+
+          echo "Project extracted successfully"
+
+      - name: Locate Android Project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SETTINGS_FILE=$(find project -type f \
+            \( -name settings.gradle.kts -o -name settings.gradle \) \
+            -print -quit)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: Gradle settings file not found"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Android project: $PROJECT_DIR"
 
       - name: Build APK
-        run: gradle -p project assembleDebug
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p "$PROJECT_DIR" assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: CreateByAzarSabina-APK
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          path: project/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
